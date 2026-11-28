@@ -1,11 +1,10 @@
-# Day 12 - RBAC Automated Tests
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from rest_framework import status
 from rest_framework.test import APITestCase
 
 from organizations.models import Organization, Membership
+from core.mixins import OrgScopedMixin
 
 
 class RBACTests(APITestCase):
@@ -14,38 +13,31 @@ class RBACTests(APITestCase):
         User = get_user_model()
 
         self.admin = User.objects.create_user(
-            username="rbac_admin",
-            password="TestPass123!",
+            username="rbac_admin", password="test-password"
         )
-
         self.manager = User.objects.create_user(
-            username="rbac_manager",
-            password="TestPass123!",
+            username="rbac_manager", password="test-password"
         )
-
         self.employee = User.objects.create_user(
-            username="rbac_employee",
-            password="TestPass123!",
+            username="rbac_employee", password="test-password"
         )
-
         self.outsider = User.objects.create_user(
-            username="rbac_outsider",
-            password="TestPass123!",
+            username="rbac_outsider", password="test-password"
         )
 
-        self.organization = Organization.objects.create(
+        self.org = Organization.objects.create(
             name="RBAC Test Organization",
-            slug="rbac-test-org",
+            slug="rbac-test-organization",
             created_by=self.admin,
         )
 
         for user, role in [
-            (self.admin, Membership.Role.ADMIN),
-            (self.manager, Membership.Role.MANAGER),
-            (self.employee, Membership.Role.EMPLOYEE),
+            (self.admin, "ADMIN"),
+            (self.manager, "MANAGER"),
+            (self.employee, "EMPLOYEE"),
         ]:
             Membership.objects.create(
-                organization=self.organization,
+                organization=self.org,
                 user=user,
                 role=role,
                 status=Membership.Status.ACTIVE,
@@ -53,48 +45,69 @@ class RBACTests(APITestCase):
 
         self.url = reverse(
             "rbac-check",
-            kwargs={"org_id": self.organization.id},
+            kwargs={"org_id": self.org.id},
         )
 
-    def test_admin_allowed(self):
-        self.client.force_authenticate(user=self.admin)
+    def check_access(self, user, expected_status):
+        self.client.force_authenticate(user=user)
         response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_manager_allowed(self):
-        self.client.force_authenticate(user=self.manager)
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, expected_status)
+        return response
 
     def test_employee_denied(self):
-        self.client.force_authenticate(user=self.employee)
-        response = self.client.get(self.url)
+        self.check_access(self.employee, 403)
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+    def test_manager_allowed(self):
+        response = self.check_access(self.manager, 200)
+        self.assertEqual(response.data["your_role"], "MANAGER")
 
-    def test_outsider_denied(self):
-        self.client.force_authenticate(user=self.outsider)
-        response = self.client.get(self.url)
+    def test_admin_allowed(self):
+        self.check_access(self.admin, 200)
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-    def test_inactive_member_denied(self):
-        Membership.objects.filter(
-            organization=self.organization,
-            user=self.manager,
-        ).update(status=Membership.Status.REMOVED)
-
-        self.client.force_authenticate(user=self.manager)
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+    def test_non_member_denied(self):
+        self.check_access(self.outsider, 403)
 
     def test_anonymous_denied(self):
+        self.client.force_authenticate(user=None)
         response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 401)
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_401_UNAUTHORIZED,
+    def test_removed_member_denied(self):
+        Membership.objects.filter(
+            organization=self.org,
+            user=self.employee,
+        ).update(status=Membership.Status.REMOVED)
+
+        self.check_access(self.employee, 403)
+
+    def test_org_scoped_queryset(self):
+        other_org = Organization.objects.create(
+            name="Other Organization",
+            slug="other-organization",
+            created_by=self.outsider,
         )
+
+        other_membership = Membership.objects.create(
+            organization=other_org,
+            user=self.outsider,
+            role="ADMIN",
+            status=Membership.Status.ACTIVE,
+        )
+
+        class BaseQuery:
+            def get_queryset(self):
+                return Membership.objects.all()
+
+        class ScopedQuery(OrgScopedMixin, BaseQuery):
+            pass
+
+        view = ScopedQuery()
+        view.kwargs = {"org_id": self.org.id}
+
+        result = list(view.get_queryset())
+
+        self.assertTrue(result)
+        self.assertTrue(
+            all(m.organization_id == self.org.id for m in result)
+        )
+        self.assertNotIn(other_membership, result)

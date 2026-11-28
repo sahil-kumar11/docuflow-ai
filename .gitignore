@@ -29,3 +29,5 @@ Thumbs.db
 
 # Logs
 *.log
+# Google OAuth credentials
+/client_secret_*.json

@@ -12,3 +12,6 @@ urlpatterns = [
     path("api/auth/google/callback/", google_callback, name="google_callback"),
     path("api/orgs/<uuid:org_id>/rbac-check/",RBACCheckView.as_view(),name="rbac-check",),
 ]
+urlpatterns += [
+    path("api/orgs/", include("organizations.urls")),
+]

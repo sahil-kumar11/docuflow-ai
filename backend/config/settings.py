@@ -175,3 +175,7 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.BasicAuthentication",
     ],
 }
+
+INSTALLED_APPS += [
+    "documents.apps.DocumentsConfig",
+]

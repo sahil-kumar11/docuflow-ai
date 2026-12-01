@@ -179,3 +179,12 @@ REST_FRAMEWORK = {
 INSTALLED_APPS += [
     "documents.apps.DocumentsConfig",
 ]
+
+# Local document storage
+MEDIA_ROOT = BASE_DIR / "media"
+
+# Files larger than 2 MB use temporary disk storage.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+
+# Limit non-file request data.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024

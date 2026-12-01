@@ -1,0 +1,3 @@
+
+# Preserve PDF files as binary
+*.pdf binary

@@ -15,3 +15,7 @@ urlpatterns = [
 urlpatterns += [
     path("api/orgs/", include("organizations.urls")),
 ]
+
+urlpatterns += [
+    path("api/orgs/", include("documents.urls")),
+]

@@ -31,3 +31,8 @@ Thumbs.db
 *.log
 # Google OAuth credentials
 /client_secret_*.json
+
+# Local document storage and test artifacts
+/backend/media/
+/backend/.coverage
+/backend/htmlcov/
